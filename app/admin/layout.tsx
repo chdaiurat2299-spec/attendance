@@ -19,6 +19,10 @@ export default async function AdminLayout({
           </Link>
                     <Link href="/admin/students" className="text-blue-600">
             นักเรียน
+            
+          </Link>
+                    <Link href="/admin/teachers" className="text-blue-600">
+            ครูและผู้บริหาร
           </Link>
         </div>
       </header>

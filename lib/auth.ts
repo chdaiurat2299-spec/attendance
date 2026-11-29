@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
-export async function requireAdmin() {
+async function requireRoles(roles: string[]) {
   const supabase = await createClient();
   const {
     data: { user },
@@ -14,6 +14,12 @@ export async function requireAdmin() {
     .eq("id", user.id)
     .single();
 
-  if (!profile || profile.role !== "admin") redirect("/");
+  if (!profile || !roles.includes(profile.role)) redirect("/");
   return { supabase, user, profile };
 }
+
+export const requireAdmin = () => requireRoles(["admin"]);
+export const requireTeacher = () => requireRoles(["teacher"]);
+export const requireStudent = () => requireRoles(["student"]);
+// ผู้บริหารและแอดมินดูภาพรวมทั้งโรงเรียนได้
+export const requireExecutive = () => requireRoles(["executive", "admin"]);
