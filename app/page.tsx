@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 
 const roleLabel: Record<string, string> = {
@@ -30,6 +31,16 @@ export default async function Home() {
         ) : (
           <p className="text-red-600">ไม่พบข้อมูลโปรไฟล์ของบัญชีนี้</p>
         )}
+
+        {profile?.role === "admin" && (
+          <Link
+            href="/admin/classrooms"
+            className="block rounded-lg bg-blue-600 px-4 py-2 font-semibold text-white"
+          >
+            จัดการห้องเรียน
+          </Link>
+        )}
+
         <form action="/logout" method="post">
           <button className="rounded-lg bg-gray-800 px-4 py-2 text-white">
             ออกจากระบบ

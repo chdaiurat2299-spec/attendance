@@ -18,7 +18,7 @@ export default function LoginPage() {
 
     const name = username.trim();
     // ถ้าไม่มี @ ให้ต่อท้ายเป็นอีเมลภายใน (ใช้กับรหัสนักเรียน/ชื่อผู้ใช้)
-    const email = name.includes("@") ? name : `${name}@school.local`;
+    const email = name.includes("@") ? name : `${name.toLowerCase()}@school.local`;
 
     const supabase = createClient();
     const { error } = await supabase.auth.signInWithPassword({
