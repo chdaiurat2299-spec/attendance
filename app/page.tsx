@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
+import { todayBangkok } from "@/lib/dates";
 
 const roleLabel: Record<string, string> = {
   admin: "แอดมิน",
@@ -25,6 +26,32 @@ export default async function Home() {
     .eq("id", user!.id)
     .single();
 
+  // แถบเตือนครูเวร
+  let dutyReminder: string | null = null;
+  if (profile?.role === "teacher") {
+    const today = todayBangkok();
+    const { data: onDuty } = await supabase.rpc("is_on_duty", { d: today });
+    if (onDuty === true) {
+      const [{ data: menu }, { count }] = await Promise.all([
+        supabase
+          .from("duty_days")
+          .select("duty_date")
+          .eq("duty_date", today)
+          .maybeSingle(),
+        supabase
+          .from("duty_entries")
+          .select("id", { count: "exact", head: true })
+          .eq("duty_date", today),
+      ]);
+      if (!menu && !count)
+        dutyReminder = "วันนี้คุณมีเวรโรงอาหาร ยังไม่ได้บันทึกเวร";
+      else if (!menu)
+        dutyReminder = "วันนี้คุณมีเวรโรงอาหาร ยังไม่ได้กรอกเมนูประจำวัน";
+      else if (!count)
+        dutyReminder = "วันนี้คุณมีเวรโรงอาหาร ยังไม่มีรายการสถานการณ์";
+    }
+  }
+
   return (
     <main className="flex min-h-screen items-center justify-center bg-gray-100 p-4">
       <div className="w-full max-w-sm space-y-3 rounded-xl bg-white p-6 text-center shadow">
@@ -35,6 +62,15 @@ export default async function Home() {
           </p>
         ) : (
           <p className="text-red-600">ไม่พบข้อมูลโปรไฟล์ของบัญชีนี้</p>
+        )}
+
+        {dutyReminder && (
+          <Link
+            href="/duty"
+            className="block rounded-lg bg-yellow-50 p-3 text-sm font-semibold text-yellow-800"
+          >
+            ⚠️ {dutyReminder} แตะเพื่อบันทึก
+          </Link>
         )}
 
         {profile?.role === "admin" && (
@@ -48,14 +84,20 @@ export default async function Home() {
             <Link href="/admin/teachers" className={secondary}>
               ครูและผู้บริหาร
             </Link>
-                        <Link href="/executive" className={secondary}>
+            <Link href="/executive" className={secondary}>
               ภาพรวมทั้งโรงเรียน
             </Link>
-                        <Link href="/admin/duty" className={secondary}>
+            <Link href="/admin/duty" className={secondary}>
               กำหนดครูเวร
             </Link>
             <Link href="/admin/calendar" className={secondary}>
               ปฏิทินโรงเรียน
+            </Link>
+            <Link href="/admin/situations" className={secondary}>
+              ประเภทสถานการณ์เวร
+            </Link>
+            <Link href="/duty" className={secondary}>
+              บันทึกเวร (ดู/แก้ไขย้อนหลัง)
             </Link>
           </>
         )}
@@ -68,6 +110,9 @@ export default async function Home() {
             <Link href="/teacher" className={secondary}>
               เช็คชื่อ (ครูประจำชั้น)
             </Link>
+            <Link href="/duty" className={secondary}>
+              บันทึกเวรโรงอาหาร
+            </Link>
           </>
         )}
 
@@ -77,7 +122,7 @@ export default async function Home() {
           </Link>
         )}
 
-                {profile?.role === "executive" && (
+        {profile?.role === "executive" && (
           <Link href="/executive" className={primary}>
             ภาพรวมทั้งโรงเรียน
           </Link>

@@ -23,3 +23,4 @@ export const requireTeacher = () => requireRoles(["teacher"]);
 export const requireStudent = () => requireRoles(["student"]);
 // ผู้บริหารและแอดมินดูภาพรวมทั้งโรงเรียนได้
 export const requireExecutive = () => requireRoles(["executive", "admin"]);
+export const requireTeacherOrAdmin = () => requireRoles(["teacher", "admin"]);

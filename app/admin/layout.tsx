@@ -30,6 +30,9 @@ export default async function AdminLayout({
           <Link href="/admin/calendar" className="text-blue-600">
             ปฏิทิน
           </Link>
+                    <Link href="/admin/situations" className="text-blue-600">
+            สถานการณ์เวร
+          </Link>
         </div>
       </header>
       <main className="mx-auto max-w-4xl p-4">{children}</main>
