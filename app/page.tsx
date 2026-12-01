@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { todayBangkok } from "@/lib/dates";
+import AlertBox from "./AlertBox";
 
 const roleLabel: Record<string, string> = {
   admin: "แอดมิน",
@@ -63,7 +64,9 @@ export default async function Home() {
         ) : (
           <p className="text-red-600">ไม่พบข้อมูลโปรไฟล์ของบัญชีนี้</p>
         )}
-
+                {(profile?.role === "executive" || profile?.role === "admin") && (
+          <AlertBox />
+        )}
         {dutyReminder && (
           <Link
             href="/duty"
@@ -99,6 +102,12 @@ export default async function Home() {
             <Link href="/duty" className={secondary}>
               บันทึกเวร (ดู/แก้ไขย้อนหลัง)
             </Link>
+                        <Link href="/executive/duty" className={secondary}>
+              รายงานบันทึกเวรโรงอาหาร
+            </Link>
+                      <Link href="/executive/duty" className="text-blue-600">
+            รายงานเวร
+          </Link>
           </>
         )}
 
@@ -122,10 +131,15 @@ export default async function Home() {
           </Link>
         )}
 
-        {profile?.role === "executive" && (
-          <Link href="/executive" className={primary}>
-            ภาพรวมทั้งโรงเรียน
-          </Link>
+                {profile?.role === "executive" && (
+          <>
+            <Link href="/executive" className={primary}>
+              ภาพรวมทั้งโรงเรียน
+            </Link>
+            <Link href="/executive/duty" className={secondary}>
+              รายงานบันทึกเวรโรงอาหาร
+            </Link>
+          </>
         )}
 
         <Link

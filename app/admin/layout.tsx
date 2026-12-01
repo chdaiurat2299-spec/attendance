@@ -33,6 +33,9 @@ export default async function AdminLayout({
                     <Link href="/admin/situations" className="text-blue-600">
             สถานการณ์เวร
           </Link>
+          <Link href="/executive/duty" className="text-blue-600">
+            รายงานเวร
+          </Link>
         </div>
       </header>
       <main className="mx-auto max-w-4xl p-4">{children}</main>
