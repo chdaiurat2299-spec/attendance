@@ -24,6 +24,12 @@ export default async function AdminLayout({
                     <Link href="/admin/teachers" className="text-blue-600">
             ครูและผู้บริหาร
           </Link>
+                    <Link href="/admin/duty" className="text-blue-600">
+            ครูเวร
+          </Link>
+          <Link href="/admin/calendar" className="text-blue-600">
+            ปฏิทิน
+          </Link>
         </div>
       </header>
       <main className="mx-auto max-w-4xl p-4">{children}</main>

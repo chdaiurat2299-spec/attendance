@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireTeacher } from "@/lib/auth";
 import { todayBangkok } from "@/lib/dates";
-import { defaultRange, rangeBounds, type Range } from "@/lib/report";
+import { defaultRange, termBounds, type Range } from "@/lib/report";
 import type { createClient } from "@/lib/supabase/server";
 import Charts from "./Charts";
 
@@ -85,7 +85,7 @@ export default async function ReportPage({
     rangeParam === "term1" || rangeParam === "term2" || rangeParam === "year"
       ? rangeParam
       : defaultRange(todayBangkok());
-  const { from, to } = rangeBounds(classroom.school_year, range);
+    const { from, to } = await termBounds(supabase, classroom.school_year, range);
 
   const { data: studentRows } = await supabase
     .from("students")

@@ -51,6 +51,12 @@ export default async function Home() {
                         <Link href="/executive" className={secondary}>
               ภาพรวมทั้งโรงเรียน
             </Link>
+                        <Link href="/admin/duty" className={secondary}>
+              กำหนดครูเวร
+            </Link>
+            <Link href="/admin/calendar" className={secondary}>
+              ปฏิทินโรงเรียน
+            </Link>
           </>
         )}
 
