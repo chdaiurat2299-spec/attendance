@@ -28,12 +28,13 @@ export default async function Home() {
     .single();
 
   // แถบเตือนครูเวร
+  // แถบเตือนครูเวร
   let dutyReminder: string | null = null;
   if (profile?.role === "teacher") {
     const today = todayBangkok();
     const { data: onDuty } = await supabase.rpc("is_on_duty", { d: today });
     if (onDuty === true) {
-      const [{ data: menu }, { count }] = await Promise.all([
+      const [{ data: menu }, canteen, daily] = await Promise.all([
         supabase
           .from("duty_days")
           .select("duty_date")
@@ -42,14 +43,21 @@ export default async function Home() {
         supabase
           .from("duty_entries")
           .select("id", { count: "exact", head: true })
-          .eq("duty_date", today),
+          .eq("duty_date", today)
+          .eq("duty_kind", "canteen"),
+        supabase
+          .from("duty_entries")
+          .select("id", { count: "exact", head: true })
+          .eq("duty_date", today)
+          .eq("duty_kind", "daily"),
       ]);
-      if (!menu && !count)
-        dutyReminder = "วันนี้คุณมีเวรโรงอาหาร ยังไม่ได้บันทึกเวร";
-      else if (!menu)
-        dutyReminder = "วันนี้คุณมีเวรโรงอาหาร ยังไม่ได้กรอกเมนูประจำวัน";
-      else if (!count)
-        dutyReminder = "วันนี้คุณมีเวรโรงอาหาร ยังไม่มีรายการสถานการณ์";
+
+      const missing: string[] = [];
+      if (!menu) missing.push("เมนูโรงอาหาร");
+      if (!canteen.count) missing.push("สถานการณ์เวรโรงอาหาร");
+      if (!daily.count) missing.push("เวรประจำวัน");
+      if (missing.length > 0)
+        dutyReminder = `วันนี้คุณมีเวร ยังไม่ได้บันทึก: ${missing.join(", ")}`;
     }
   }
 
@@ -103,11 +111,8 @@ export default async function Home() {
               บันทึกเวร (ดู/แก้ไขย้อนหลัง)
             </Link>
                         <Link href="/executive/duty" className={secondary}>
-              รายงานบันทึกเวรโรงอาหาร
+              รายงานบันทึกเวรประจำวันและโรงอาหาร
             </Link>
-                      <Link href="/executive/duty" className="text-blue-600">
-            รายงานเวร
-          </Link>
           </>
         )}
 
@@ -137,7 +142,7 @@ export default async function Home() {
               ภาพรวมทั้งโรงเรียน
             </Link>
             <Link href="/executive/duty" className={secondary}>
-              รายงานบันทึกเวรโรงอาหาร
+              รายงานบันทึกเวรประจำวันและโรงอาหาร
             </Link>
           </>
         )}

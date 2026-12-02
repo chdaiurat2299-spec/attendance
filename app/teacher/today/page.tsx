@@ -131,7 +131,7 @@ export default async function TodayPage() {
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-4">
-      <AutoRefresh seconds={60} />
+            <AutoRefresh seconds={300} />
 
       <Link href="/" className="text-sm text-blue-600">
         ← หน้าหลัก

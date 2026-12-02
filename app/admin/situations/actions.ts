@@ -6,8 +6,14 @@ import { requireAdmin } from "@/lib/auth";
 
 const PAGE = "/admin/situations";
 
-function fail(message: string): never {
-  redirect(`${PAGE}?error=${encodeURIComponent(message)}`);
+type Kind = "canteen" | "daily";
+
+function asKind(v: FormDataEntryValue | null): Kind {
+  return v === "daily" ? "daily" : "canteen";
+}
+
+function fail(kind: Kind, message: string): never {
+  redirect(`${PAGE}?kind=${kind}&error=${encodeURIComponent(message)}`);
 }
 
 function clean(v: FormDataEntryValue | null) {
@@ -17,28 +23,33 @@ function clean(v: FormDataEntryValue | null) {
 export async function createType(formData: FormData) {
   const { supabase } = await requireAdmin();
 
+  const kind = asKind(formData.get("kind"));
   const name = clean(formData.get("name"));
   const description = clean(formData.get("description"));
   const sort = Number(formData.get("sort_order"));
 
-  if (!name || name.length > 60) fail("กรอกชื่อสถานการณ์ (ไม่เกิน 60 ตัวอักษร)");
-  if (description.length > 200) fail("คำอธิบายยาวเกิน 200 ตัวอักษร");
+  if (!name || name.length > 60)
+    fail(kind, "กรอกชื่อสถานการณ์ (ไม่เกิน 60 ตัวอักษร)");
+  if (description.length > 200) fail(kind, "คำอธิบายยาวเกิน 200 ตัวอักษร");
 
   const { error } = await supabase.from("situation_types").insert({
+    duty_kind: kind,
     name,
     description: description || null,
     is_serious: formData.get("is_serious") === "on",
+    requires_text: formData.get("requires_text") === "on",
     sort_order: Number.isInteger(sort) ? sort : 100,
   });
   if (error)
     fail(
+      kind,
       error.code === "23505"
-        ? "มีชื่อสถานการณ์นี้แล้ว"
+        ? "มีชื่อสถานการณ์นี้ในเวรนี้แล้ว"
         : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง"
     );
 
   revalidatePath(PAGE);
-  redirect(`${PAGE}?saved=1`);
+  redirect(`${PAGE}?kind=${kind}&saved=1`);
 }
 
 export async function updateType(formData: FormData) {
@@ -48,30 +59,36 @@ export async function updateType(formData: FormData) {
   const name = clean(formData.get("name"));
   const description = clean(formData.get("description"));
   const sort = Number(formData.get("sort_order"));
+  const fallbackKind = asKind(formData.get("kind"));
 
-  if (!Number.isInteger(id) || id <= 0) fail("ข้อมูลไม่ถูกต้อง");
-  if (!name || name.length > 60) fail("กรอกชื่อสถานการณ์ (ไม่เกิน 60 ตัวอักษร)");
-  if (description.length > 200) fail("คำอธิบายยาวเกิน 200 ตัวอักษร");
+  if (!Number.isInteger(id) || id <= 0) fail(fallbackKind, "ข้อมูลไม่ถูกต้อง");
 
   const { data: current } = await supabase
     .from("situation_types")
-    .select("is_normal")
+    .select("is_normal, duty_kind")
     .eq("id", id)
     .single();
-  if (!current) fail("ไม่พบสถานการณ์นี้");
+  if (!current) fail(fallbackKind, "ไม่พบสถานการณ์นี้");
 
-  // "เหตุการณ์ปกติ" ปิดใช้งานหรือตั้งเป็นร้ายแรงไม่ได้
+  const kind = asKind(current.duty_kind);
+
+  if (!name || name.length > 60)
+    fail(kind, "กรอกชื่อสถานการณ์ (ไม่เกิน 60 ตัวอักษร)");
+  if (description.length > 200) fail(kind, "คำอธิบายยาวเกิน 200 ตัวอักษร");
+
+  const base = {
+    name,
+    description: description || null,
+    sort_order: Number.isInteger(sort) ? sort : 100,
+  };
+
+  // "เหตุการณ์ปกติ" ปิดใช้งาน ตั้งเป็นร้ายแรง หรือบังคับกรอกรายละเอียดไม่ได้
   const values = current.is_normal
-    ? {
-        name,
-        description: description || null,
-        sort_order: Number.isInteger(sort) ? sort : 100,
-      }
+    ? base
     : {
-        name,
-        description: description || null,
-        sort_order: Number.isInteger(sort) ? sort : 100,
+        ...base,
         is_serious: formData.get("is_serious") === "on",
+        requires_text: formData.get("requires_text") === "on",
         active: formData.get("active") === "on",
       };
 
@@ -81,11 +98,12 @@ export async function updateType(formData: FormData) {
     .eq("id", id);
   if (error)
     fail(
+      kind,
       error.code === "23505"
-        ? "มีชื่อสถานการณ์นี้แล้ว"
+        ? "มีชื่อสถานการณ์นี้ในเวรนี้แล้ว"
         : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง"
     );
 
   revalidatePath(PAGE);
-  redirect(`${PAGE}?saved=1`);
+  redirect(`${PAGE}?kind=${kind}&saved=1`);
 }

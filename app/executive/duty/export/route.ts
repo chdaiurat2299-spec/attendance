@@ -3,9 +3,12 @@ import { createClient } from "@/lib/supabase/server";
 import { formatThaiTime, todayBangkok } from "@/lib/dates";
 import { isMonth, monthBounds } from "@/lib/month";
 
+type Kind = "canteen" | "daily";
+
 type EntryRow = {
   entry_id: number;
   duty_date: string;
+  duty_kind: Kind;
   other_text: string | null;
   created_at: string;
   situation_ids: number[];
@@ -15,6 +18,11 @@ type MenuRow = {
   main_food: string;
   snack: string | null;
   fruit: string | null;
+};
+
+const KIND_LABEL: Record<Kind, string> = {
+  canteen: "เวรโรงอาหาร",
+  daily: "เวรประจำวัน",
 };
 
 // กันสูตร Excel (ข้อความที่ขึ้นต้นด้วย = + - @) และครอบด้วยเครื่องหมายคำพูด
@@ -44,6 +52,9 @@ export async function GET(request: NextRequest) {
   const month = isMonth(monthParam) ? monthParam : todayBangkok().slice(0, 7);
   const typeNum = Number(params.get("type"));
   const typeId = Number.isInteger(typeNum) && typeNum > 0 ? typeNum : null;
+  const kindParam = params.get("kind");
+  const kindFilter: Kind | "all" =
+    kindParam === "canteen" || kindParam === "daily" ? kindParam : "all";
   const { from, to } = monthBounds(month);
 
   const [entriesRes, menuRes, typesRes] = await Promise.all([
@@ -52,8 +63,10 @@ export async function GET(request: NextRequest) {
     supabase.from("situation_types").select("id, name"),
   ]);
 
-  const entries = (entriesRes.data ?? []) as EntryRow[];
-  const menu = (menuRes.data ?? []) as MenuRow[];
+  const entries = ((entriesRes.data ?? []) as EntryRow[]).filter(
+    (e) => kindFilter === "all" || e.duty_kind === kindFilter
+  );
+  const menu = kindFilter === "daily" ? [] : ((menuRes.data ?? []) as MenuRow[]);
   const typeName = new Map(
     ((typesRes.data ?? []) as { id: number; name: string }[]).map((t) => [t.id, t.name])
   );
@@ -68,7 +81,16 @@ export async function GET(request: NextRequest) {
   const dates = [...new Set([...entriesBy.keys(), ...menuBy.keys()])].sort();
 
   const lines: string[] = [
-    ["วันที่", "สถานการณ์", "อื่นๆ", "เวลาบันทึก", "อาหาร", "ขนม", "ผลไม้"]
+    [
+      "วันที่",
+      "ประเภทเวร",
+      "สถานการณ์",
+      "อื่นๆ/รายละเอียด",
+      "เวลาบันทึก",
+      "อาหาร",
+      "ขนม",
+      "ผลไม้",
+    ]
       .map(cell)
       .join(","),
   ];
@@ -78,17 +100,24 @@ export async function GET(request: NextRequest) {
     const list = (entriesBy.get(date) ?? []).filter((e) =>
       typeId === null ? true : e.situation_ids.includes(typeId)
     );
-    if (typeId !== null && list.length === 0) continue;
 
-    const menuCols = [m?.main_food, m?.snack, m?.fruit];
-    if (list.length === 0) {
-      lines.push([date, "", "", "", ...menuCols].map(cell).join(","));
-      continue;
+    // วันที่มีเมนูแต่ยังไม่มีรายการเวรโรงอาหาร (และไม่ได้กรองตามสถานการณ์) ให้มีแถวเมนูอย่างน้อย 1 แถว
+    const hasCanteenEntry = list.some((e) => e.duty_kind === "canteen");
+    if (m && typeId === null && !hasCanteenEntry) {
+      lines.push(
+        [date, KIND_LABEL.canteen, "", "", "", m.main_food, m.snack, m.fruit]
+          .map(cell)
+          .join(",")
+      );
     }
+
     for (const e of list) {
+      const menuCols =
+        e.duty_kind === "canteen" ? [m?.main_food, m?.snack, m?.fruit] : ["", "", ""];
       lines.push(
         [
           date,
+          KIND_LABEL[e.duty_kind],
           e.situation_ids.map((id) => typeName.get(id) ?? `#${id}`).join(" | "),
           e.other_text,
           formatThaiTime(e.created_at),
@@ -100,10 +129,11 @@ export async function GET(request: NextRequest) {
     }
   }
 
+  const suffix = kindFilter === "all" ? "all" : kindFilter;
   return new NextResponse("\uFEFF" + lines.join("\r\n"), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": `attachment; filename="duty-${month}.csv"`,
+      "Content-Disposition": `attachment; filename="duty-${suffix}-${month}.csv"`,
       "Cache-Control": "no-store",
     },
   });

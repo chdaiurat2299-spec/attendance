@@ -10,9 +10,12 @@ import {
 } from "@/lib/month";
 import DutyCharts from "./DutyCharts";
 
+type Kind = "canteen" | "daily";
+
 type EntryRow = {
   entry_id: number;
   duty_date: string;
+  duty_kind: Kind;
   other_text: string | null;
   created_at: string;
   situation_ids: number[];
@@ -25,6 +28,7 @@ type MenuRow = {
 };
 type CountRow = {
   duty_date: string;
+  duty_kind: Kind;
   situation_type_id: number;
   cnt: number | string;
 };
@@ -34,6 +38,12 @@ type SType = {
   is_normal: boolean;
   is_serious: boolean;
   active: boolean;
+  duty_kind: Kind;
+};
+
+const KIND_LABEL: Record<Kind, string> = {
+  canteen: "เวรโรงอาหาร",
+  daily: "เวรประจำวัน",
 };
 
 const SERIOUS_COLORS = ["#dc2626", "#ea580c", "#9f1239", "#c2410c", "#be123c"];
@@ -48,18 +58,18 @@ const select =
 export default async function DutyReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{ month?: string; type?: string }>;
+  searchParams: Promise<{ month?: string; type?: string; kind?: string }>;
 }) {
   const { supabase } = await requireExecutive();
-  const { month: monthParam, type: typeParam } = await searchParams;
+  const { month: monthParam, type: typeParam, kind: kindParam } =
+    await searchParams;
+
+  const kind: Kind = kindParam === "daily" ? "daily" : "canteen";
 
   const today = todayBangkok();
   const currentMonth = today.slice(0, 7);
   const month = monthParam && isMonth(monthParam) ? monthParam : currentMonth;
   const prevMonth = addMonths(month, -1);
-
-  const typeNum = Number(typeParam);
-  const typeId = Number.isInteger(typeNum) && typeNum > 0 ? typeNum : null;
 
   const cur = monthBounds(month);
   const prev = monthBounds(prevMonth);
@@ -72,18 +82,32 @@ export default async function DutyReportPage({
       supabase.rpc("duty_report_counts", { p_from: prev.from, p_to: prev.to }),
       supabase
         .from("situation_types")
-        .select("id, name, is_normal, is_serious, active")
+        .select("id, name, is_normal, is_serious, active, duty_kind")
         .order("sort_order")
         .order("id"),
     ]);
 
-  const entries = (entriesRes.data ?? []) as EntryRow[];
-  const menu = (menuRes.data ?? []) as MenuRow[];
-  const counts = (countsRes.data ?? []) as CountRow[];
-  const prevCounts = (prevCountsRes.data ?? []) as CountRow[];
-  const types = (typesRes.data ?? []) as SType[];
+  const allEntries = (entriesRes.data ?? []) as EntryRow[];
+  const entries = allEntries.filter((e) => e.duty_kind === kind);
+  const menu = kind === "canteen" ? ((menuRes.data ?? []) as MenuRow[]) : [];
+  const counts = ((countsRes.data ?? []) as CountRow[]).filter(
+    (c) => c.duty_kind === kind
+  );
+  const prevCounts = ((prevCountsRes.data ?? []) as CountRow[]).filter(
+    (c) => c.duty_kind === kind
+  );
+  const types = ((typesRes.data ?? []) as SType[]).filter(
+    (t) => t.duty_kind === kind
+  );
 
   const typeById = new Map(types.map((t) => [t.id, t]));
+
+  const typeNum = Number(typeParam);
+  const typeId =
+    Number.isInteger(typeNum) && typeById.has(typeNum) ? typeNum : null;
+
+  const entryCountOf = (k: Kind) =>
+    allEntries.filter((e) => e.duty_kind === k).length;
 
   // สีของแต่ละประเภท (คงที่ทุกเดือน)
   const colorOf = new Map<number, string>();
@@ -98,8 +122,10 @@ export default async function DutyReportPage({
 
   // ---------- ตัวเลขสรุป ----------
   const menuDates = new Set(menu.map((m) => m.duty_date));
-  const recordedDays = new Set([...menuDates, ...entries.map((e) => e.duty_date)])
-    .size;
+  const recordedDays = new Set([
+    ...menuDates,
+    ...entries.map((e) => e.duty_date),
+  ]).size;
   const seriousEntries = entries.filter((e) =>
     e.situation_ids.some((id) => typeById.get(id)?.is_serious)
   ).length;
@@ -171,9 +197,18 @@ export default async function DutyReportPage({
   const monthOptions = recentMonths(currentMonth, 24);
   if (!monthOptions.includes(month)) monthOptions.push(month);
 
-  const exportHref = `/executive/duty/export?month=${month}${
+  const exportHref = `/executive/duty/export?month=${month}&kind=${kind}${
     typeId ? `&type=${typeId}` : ""
   }`;
+  const exportAllHref = `/executive/duty/export?month=${month}&kind=all`;
+
+  const tabHref = (k: Kind) => `/executive/duty?kind=${k}&month=${month}`;
+  const tabClass = (k: Kind) =>
+    `rounded-lg px-4 py-2 text-sm font-semibold ${
+      kind === k
+        ? "bg-blue-600 text-white"
+        : "border border-gray-300 bg-white text-gray-700"
+    }`;
 
   return (
     <main className="mx-auto max-w-4xl space-y-4 p-4">
@@ -183,14 +218,23 @@ export default async function DutyReportPage({
 
       <div>
         <h1 className="text-2xl font-bold text-gray-800">
-          รายงานบันทึกเวรโรงอาหาร
+          รายงานบันทึกเวรประจำวันและโรงอาหาร
         </h1>
         <p className="text-sm text-gray-500">
           รายงานไม่แสดงชื่อครูผู้บันทึก เพื่อให้ดูภาพรวมของสถานการณ์ ไม่ใช่รายบุคคล
         </p>
       </div>
 
+      <div className="flex flex-wrap gap-2">
+        {(["canteen", "daily"] as Kind[]).map((k) => (
+          <Link key={k} href={tabHref(k)} className={tabClass(k)}>
+            {KIND_LABEL[k]} ({entryCountOf(k)})
+          </Link>
+        ))}
+      </div>
+
       <form className="flex flex-wrap items-end gap-2 rounded-xl bg-white p-4 shadow">
+        <input type="hidden" name="kind" value={kind} />
         <div>
           <label className="mb-1 block text-sm text-gray-700">เดือน</label>
           <select name="month" defaultValue={month} className={select}>
@@ -218,16 +262,25 @@ export default async function DutyReportPage({
         <button type="submit" className="rounded-lg bg-gray-800 px-4 py-2 text-white">
           ดู
         </button>
-        <a
-          href={exportHref}
-          className="rounded-lg border border-blue-600 px-4 py-2 font-semibold text-blue-600"
-        >
-          ส่งออก CSV
-        </a>
       </form>
 
+      <div className="flex flex-wrap gap-2">
+        <a
+          href={exportHref}
+          className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-600"
+        >
+          ส่งออก CSV ({KIND_LABEL[kind]})
+        </a>
+        <a
+          href={exportAllHref}
+          className="rounded-lg border border-blue-600 px-4 py-2 text-sm font-semibold text-blue-600"
+        >
+          ส่งออก CSV (ทั้งสองเวร)
+        </a>
+      </div>
+
       <h2 className="text-lg font-semibold text-gray-800">
-        {thaiMonthName(month)}
+        {KIND_LABEL[kind]} · {thaiMonthName(month)}
       </h2>
 
       <div className="grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
@@ -251,7 +304,7 @@ export default async function DutyReportPage({
 
       {recordedDays === 0 ? (
         <p className="rounded-xl bg-white p-4 text-gray-600 shadow">
-          ยังไม่มีบันทึกเวรในเดือนนี้
+          ยังไม่มีบันทึก{KIND_LABEL[kind]}ในเดือนนี้
         </p>
       ) : (
         <>
@@ -320,7 +373,8 @@ export default async function DutyReportPage({
                         </div>
                         {e.other_text && (
                           <p className="mt-1 text-sm text-gray-800">
-                            อื่น ๆ: {e.other_text}
+                            {kind === "daily" ? "รายละเอียด" : "อื่น ๆ"}:{" "}
+                            {e.other_text}
                           </p>
                         )}
                         <p className="mt-1 text-xs text-gray-400">

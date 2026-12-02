@@ -1,14 +1,38 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 
-export default function AutoRefresh({ seconds = 60 }: { seconds?: number }) {
+export default function AutoRefresh({ seconds = 300 }: { seconds?: number }) {
   const router = useRouter();
+  const last = useRef(Date.now());
 
   useEffect(() => {
-    const id = setInterval(() => router.refresh(), seconds * 1000);
-    return () => clearInterval(id);
+    const refresh = () => {
+      last.current = Date.now();
+      router.refresh();
+    };
+
+    // รีเฟรชตามรอบ เฉพาะตอนที่แท็บแสดงอยู่หน้าจอ
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") refresh();
+    }, seconds * 1000);
+
+    // กลับมาเปิดแท็บ: รีเฟรชทันทีถ้าข้อมูลเก่าเกินรอบที่กำหนด
+    const onVisible = () => {
+      if (
+        document.visibilityState === "visible" &&
+        Date.now() - last.current >= seconds * 1000
+      ) {
+        refresh();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [router, seconds]);
 
   return null;

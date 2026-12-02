@@ -6,6 +6,13 @@ import DeleteEntryButton from "./DeleteEntryButton";
 import EntryForm from "./EntryForm";
 import { deleteEntry, saveMenu } from "./actions";
 
+type Kind = "canteen" | "daily";
+
+const KIND_LABEL: Record<Kind, string> = {
+  canteen: "เวรโรงอาหาร",
+  daily: "เวรประจำวัน",
+};
+
 const input =
   "w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900";
 
@@ -17,12 +24,14 @@ export default async function DutyPage({
     error?: string;
     saved?: string;
     edit?: string;
+    tab?: string;
   }>;
 }) {
   const { supabase, profile } = await requireTeacherOrAdmin();
   const isAdmin = profile.role === "admin";
-  const { date: dateParam, error, saved, edit } = await searchParams;
+  const { date: dateParam, error, saved, edit, tab: tabParam } = await searchParams;
 
+  const tab: Kind = tabParam === "daily" ? "daily" : "canteen";
   const today = todayBangkok();
   const date = dateParam && isRealDate(dateParam) ? dateParam : today;
 
@@ -37,7 +46,9 @@ export default async function DutyPage({
     await Promise.all([
       supabase
         .from("situation_types")
-        .select("id, name, description, is_normal, is_serious, active")
+        .select(
+          "id, name, description, is_normal, is_serious, requires_text, active, duty_kind"
+        )
         .order("sort_order")
         .order("id"),
       supabase
@@ -47,14 +58,14 @@ export default async function DutyPage({
         .maybeSingle(),
       supabase
         .from("duty_entries")
-        .select("id, other_text, created_at")
+        .select("id, duty_kind, other_text, created_at")
         .eq("duty_date", date)
         .order("created_at"),
       supabase.from("holidays").select("name").eq("holiday_date", date).maybeSingle(),
     ]);
 
-  const entryRows = entries ?? [];
-  const entryIds = entryRows.map((e) => e.id);
+  const allEntries = entries ?? [];
+  const entryIds = allEntries.map((e) => e.id);
   const { data: links } = entryIds.length
     ? await supabase
         .from("duty_entry_situations")
@@ -64,16 +75,22 @@ export default async function DutyPage({
 
   const allTypes = types ?? [];
   const typeById = new Map(allTypes.map((t) => [t.id, t]));
+  const tabTypes = allTypes.filter((t) => t.duty_kind === tab);
+  const activeTypes = tabTypes.filter((t) => t.active);
+
   const idsOf = (entryId: number) =>
     (links ?? [])
       .filter((l) => l.entry_id === entryId)
       .map((l) => l.situation_type_id as number);
 
-  // รายการเมนูที่เคยกรอก
+  const countOf = (k: Kind) => allEntries.filter((e) => e.duty_kind === k).length;
+  const entryRows = allEntries.filter((e) => e.duty_kind === tab);
+
+  // รายการเมนูที่เคยกรอก (เฉพาะแท็บเวรโรงอาหาร)
   const foods: string[] = [];
   const snacks: string[] = [];
   const fruits: string[] = [];
-  if (canEdit) {
+  if (canEdit && tab === "canteen") {
     const { data } = await supabase.rpc("menu_suggestions");
     for (const r of (data ?? []) as { kind: string; item: string }[]) {
       if (r.kind === "food") foods.push(r.item);
@@ -83,13 +100,15 @@ export default async function DutyPage({
   }
 
   // ครูที่ไม่ใช่ครูเวร และไม่มีข้อมูลให้ดู
-  if (!isAdmin && !onDuty && !menu && entryRows.length === 0) {
+  if (!isAdmin && !onDuty && !menu && allEntries.length === 0) {
     return (
       <main className="mx-auto max-w-2xl space-y-4 p-4">
         <Link href="/" className="text-sm text-blue-600">
           ← หน้าหลัก
         </Link>
-        <h1 className="text-2xl font-bold text-gray-800">บันทึกเวรโรงอาหาร</h1>
+        <h1 className="text-2xl font-bold text-gray-800">
+          บันทึกเวรประจำวันและโรงอาหาร
+        </h1>
         <p className="rounded-xl bg-white p-4 text-gray-600 shadow">
           {formatThaiDate(date)} ไม่ใช่เวรของคุณ ถ้าคิดว่าเป็นเวรของคุณให้แจ้งแอดมินตรวจสอบ
         </p>
@@ -101,7 +120,13 @@ export default async function DutyPage({
   }
 
   const editId = canEdit && edit ? Number(edit) : null;
-  const activeTypes = allTypes.filter((t) => t.active);
+  const tabHref = (k: Kind) => `/duty?date=${date}&tab=${k}`;
+  const tabClass = (k: Kind) =>
+    `rounded-lg px-4 py-2 text-sm font-semibold ${
+      tab === k
+        ? "bg-blue-600 text-white"
+        : "border border-gray-300 bg-white text-gray-700"
+    }`;
 
   return (
     <main className="mx-auto max-w-2xl space-y-4 p-4">
@@ -117,7 +142,9 @@ export default async function DutyPage({
       </div>
 
       <div>
-        <h1 className="text-2xl font-bold text-gray-800">บันทึกเวรโรงอาหาร</h1>
+        <h1 className="text-2xl font-bold text-gray-800">
+          บันทึกเวรประจำวันและโรงอาหาร
+        </h1>
         <p className="text-gray-600">{formatThaiDate(date)}</p>
         {holiday && (
           <p className="text-sm text-gray-500">วันหยุด: {holiday.name}</p>
@@ -126,6 +153,7 @@ export default async function DutyPage({
 
       {isAdmin && (
         <form className="flex gap-2 rounded-xl bg-white p-3 shadow">
+          <input type="hidden" name="tab" value={tab} />
           <input
             type="date"
             name="date"
@@ -167,84 +195,95 @@ export default async function DutyPage({
         <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>
       )}
 
-      {/* ---------- เมนูประจำวัน ---------- */}
-      <section className="space-y-2">
-        <h2 className="text-lg font-semibold text-gray-800">เมนูประจำวัน</h2>
-        <form action={saveMenu} className="rounded-xl bg-white p-4 shadow">
-          <fieldset disabled={!canEdit} className="space-y-3">
-            <input type="hidden" name="date" value={date} />
-            <div>
-              <label className="mb-1 block text-sm text-gray-700">
-                อาหารประจำวัน (จำเป็น)
-              </label>
-              <input
-                name="main_food"
-                list="food-list"
-                required
-                maxLength={100}
-                defaultValue={menu?.main_food ?? ""}
-                autoComplete="off"
-                className={input}
-              />
-              <datalist id="food-list">
-                {foods.map((i) => (
-                  <option key={i} value={i} />
-                ))}
-              </datalist>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm text-gray-700">
-                ขนมประจำวัน (ไม่บังคับ)
-              </label>
-              <input
-                name="snack"
-                list="snack-list"
-                maxLength={100}
-                defaultValue={menu?.snack ?? ""}
-                autoComplete="off"
-                className={input}
-              />
-              <datalist id="snack-list">
-                {snacks.map((i) => (
-                  <option key={i} value={i} />
-                ))}
-              </datalist>
-            </div>
-            <div>
-              <label className="mb-1 block text-sm text-gray-700">
-                ผลไม้ประจำวัน (ไม่บังคับ)
-              </label>
-              <input
-                name="fruit"
-                list="fruit-list"
-                maxLength={100}
-                defaultValue={menu?.fruit ?? ""}
-                autoComplete="off"
-                className={input}
-              />
-              <datalist id="fruit-list">
-                {fruits.map((i) => (
-                  <option key={i} value={i} />
-                ))}
-              </datalist>
-            </div>
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-blue-600 py-2 font-semibold text-white disabled:opacity-50"
-            >
-              บันทึกเมนู
-            </button>
-          </fieldset>
-        </form>
-        {!menu && canEdit && (
-          <p className="text-sm text-yellow-700">ยังไม่ได้กรอกเมนูของวันนี้</p>
-        )}
-      </section>
+      {/* ---------- แท็บ ---------- */}
+      <div className="flex gap-2">
+        {(["canteen", "daily"] as Kind[]).map((k) => (
+          <Link key={k} href={tabHref(k)} className={tabClass(k)}>
+            {KIND_LABEL[k]} ({countOf(k)})
+          </Link>
+        ))}
+      </div>
+
+      {/* ---------- เมนูประจำวัน (เฉพาะเวรโรงอาหาร) ---------- */}
+      {tab === "canteen" && (
+        <section className="space-y-2">
+          <h2 className="text-lg font-semibold text-gray-800">เมนูประจำวัน</h2>
+          <form action={saveMenu} className="rounded-xl bg-white p-4 shadow">
+            <fieldset disabled={!canEdit} className="space-y-3">
+              <input type="hidden" name="date" value={date} />
+              <div>
+                <label className="mb-1 block text-sm text-gray-700">
+                  อาหารประจำวัน (จำเป็น)
+                </label>
+                <input
+                  name="main_food"
+                  list="food-list"
+                  required
+                  maxLength={100}
+                  defaultValue={menu?.main_food ?? ""}
+                  autoComplete="off"
+                  className={input}
+                />
+                <datalist id="food-list">
+                  {foods.map((i) => (
+                    <option key={i} value={i} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm text-gray-700">
+                  ขนมประจำวัน (ไม่บังคับ)
+                </label>
+                <input
+                  name="snack"
+                  list="snack-list"
+                  maxLength={100}
+                  defaultValue={menu?.snack ?? ""}
+                  autoComplete="off"
+                  className={input}
+                />
+                <datalist id="snack-list">
+                  {snacks.map((i) => (
+                    <option key={i} value={i} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm text-gray-700">
+                  ผลไม้ประจำวัน (ไม่บังคับ)
+                </label>
+                <input
+                  name="fruit"
+                  list="fruit-list"
+                  maxLength={100}
+                  defaultValue={menu?.fruit ?? ""}
+                  autoComplete="off"
+                  className={input}
+                />
+                <datalist id="fruit-list">
+                  {fruits.map((i) => (
+                    <option key={i} value={i} />
+                  ))}
+                </datalist>
+              </div>
+              <button
+                type="submit"
+                className="w-full rounded-lg bg-blue-600 py-2 font-semibold text-white disabled:opacity-50"
+              >
+                บันทึกเมนู
+              </button>
+            </fieldset>
+          </form>
+          {!menu && canEdit && (
+            <p className="text-sm text-yellow-700">ยังไม่ได้กรอกเมนูของวันนี้</p>
+          )}
+        </section>
+      )}
 
       {/* ---------- รายการสถานการณ์ ---------- */}
       <section className="space-y-3">
         <h2 className="text-lg font-semibold text-gray-800">
-          รายการสถานการณ์ ({entryRows.length})
+          รายการสถานการณ์ {KIND_LABEL[tab]} ({entryRows.length})
         </h2>
 
         {entryRows.length === 0 && (
@@ -259,9 +298,10 @@ export default async function DutyPage({
               <EntryForm
                 key={e.id}
                 date={date}
-                types={allTypes.filter((t) => t.active || sIds.includes(t.id))}
+                kind={tab}
+                types={tabTypes.filter((t) => t.active || sIds.includes(t.id))}
                 entry={{ id: e.id, situationIds: sIds, other: e.other_text ?? "" }}
-                cancelHref={`/duty?date=${date}`}
+                cancelHref={tabHref(tab)}
               />
             );
           }
@@ -288,20 +328,23 @@ export default async function DutyPage({
                 })}
               </div>
               {e.other_text && (
-                <p className="text-sm text-gray-800">อื่น ๆ: {e.other_text}</p>
+                <p className="text-sm text-gray-800">
+                  {tab === "daily" ? "รายละเอียด" : "อื่น ๆ"}: {e.other_text}
+                </p>
               )}
               <div className="flex items-center justify-between text-sm text-gray-500">
                 <span>บันทึกเวลา {formatThaiTime(e.created_at)} น.</span>
                 {canEdit && (
                   <span className="flex items-center gap-4">
                     <Link
-                      href={`/duty?date=${date}&edit=${e.id}`}
+                      href={`/duty?date=${date}&tab=${tab}&edit=${e.id}`}
                       className="text-blue-600"
                     >
                       แก้ไข
                     </Link>
                     <form action={deleteEntry}>
                       <input type="hidden" name="date" value={date} />
+                      <input type="hidden" name="kind" value={tab} />
                       <input type="hidden" name="entry_id" value={e.id} />
                       <DeleteEntryButton />
                     </form>
@@ -314,8 +357,10 @@ export default async function DutyPage({
 
         {canEdit && editId === null && (
           <div className="space-y-2">
-            <h3 className="font-semibold text-gray-800">เพิ่มรายการสถานการณ์</h3>
-            <EntryForm date={date} types={activeTypes} />
+            <h3 className="font-semibold text-gray-800">
+              เพิ่มรายการสถานการณ์ ({KIND_LABEL[tab]})
+            </h3>
+            <EntryForm key={tab} date={date} kind={tab} types={activeTypes} />
           </div>
         )}
       </section>

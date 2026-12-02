@@ -3,11 +3,19 @@ import { createClient } from "@/lib/supabase/server";
 import { formatThaiDate } from "@/lib/dates";
 import { ackAlert, ackAll } from "./alerts/actions";
 
+type Kind = "canteen" | "daily";
+
 type Alert = {
   entry_id: number;
   duty_date: string;
+  duty_kind: Kind;
   other_text: string | null;
   situation_ids: number[];
+};
+
+const KIND_LABEL: Record<Kind, string> = {
+  canteen: "เวรโรงอาหาร",
+  daily: "เวรประจำวัน",
 };
 
 export default async function AlertBox() {
@@ -44,13 +52,20 @@ export default async function AlertBox() {
             className="space-y-1 rounded-lg bg-white p-2 text-sm text-gray-800"
           >
             <p className="font-semibold">{formatThaiDate(a.duty_date)}</p>
+            <p>
+              <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                {KIND_LABEL[a.duty_kind] ?? "เวร"}
+              </span>
+            </p>
             <p className="text-red-700">{serious.join(" · ")}</p>
             {a.other_text && (
-              <p className="text-gray-600">อื่น ๆ: {a.other_text}</p>
+              <p className="text-gray-600">
+                {a.duty_kind === "daily" ? "รายละเอียด" : "อื่น ๆ"}: {a.other_text}
+              </p>
             )}
             <div className="flex items-center justify-between pt-1">
               <Link
-                href={`/executive/duty?month=${a.duty_date.slice(0, 7)}`}
+                href={`/executive/duty?kind=${a.duty_kind}&month=${a.duty_date.slice(0, 7)}`}
                 className="text-blue-600"
               >
                 ดูรายงาน

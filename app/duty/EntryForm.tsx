@@ -11,6 +11,7 @@ type SType = {
   description: string | null;
   is_normal: boolean;
   is_serious: boolean;
+  requires_text: boolean;
 };
 
 function Submit({ disabled, label }: { disabled: boolean; label: string }) {
@@ -28,17 +29,26 @@ function Submit({ disabled, label }: { disabled: boolean; label: string }) {
 
 export default function EntryForm({
   date,
+  kind,
   types,
   entry,
   cancelHref,
 }: {
   date: string;
+  kind: "canteen" | "daily";
   types: SType[];
   entry?: { id: number; situationIds: number[]; other: string };
   cancelHref?: string;
 }) {
   const [selected, setSelected] = useState<number[]>(entry?.situationIds ?? []);
   const normalIds = types.filter((t) => t.is_normal).map((t) => t.id);
+
+  // ถ้าเลือกสถานการณ์ที่ต้องกรอกรายละเอียด (เช่น "อื่นๆ") จะบังคับกรอก
+  const needsText = types.some(
+    (t) => selected.includes(t.id) && t.requires_text
+  );
+  // เวรโรงอาหารมีช่องข้อความไม่บังคับตลอด / เวรประจำวันแสดงช่องเมื่อจำเป็นเท่านั้น
+  const showText = kind === "canteen" || needsText;
 
   function toggle(t: SType) {
     setSelected((prev) => {
@@ -51,6 +61,7 @@ export default function EntryForm({
   return (
     <form action={saveEntry} className="space-y-3 rounded-xl bg-white p-4 shadow">
       <input type="hidden" name="date" value={date} />
+      <input type="hidden" name="kind" value={kind} />
       {entry && <input type="hidden" name="entry_id" value={entry.id} />}
 
       <p className="text-sm text-gray-600">
@@ -90,18 +101,24 @@ export default function EntryForm({
         ))}
       </div>
 
-      <div>
-        <label className="mb-1 block text-sm text-gray-700">
-          อื่น ๆ (ไม่บังคับ)
-        </label>
-        <textarea
-          name="other_text"
-          rows={2}
-          maxLength={300}
-          defaultValue={entry?.other ?? ""}
-          className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
-        />
-      </div>
+      {showText && (
+        <div>
+          <label className="mb-1 block text-sm text-gray-700">
+            {needsText ? "ระบุรายละเอียด (จำเป็น)" : "อื่น ๆ (ไม่บังคับ)"}
+          </label>
+          <textarea
+            name="other_text"
+            rows={2}
+            maxLength={300}
+            required={needsText}
+            defaultValue={entry?.other ?? ""}
+            className="w-full rounded-lg border border-gray-300 px-3 py-2 text-gray-900"
+          />
+          <p className="mt-1 text-xs text-gray-400">
+            ไม่ต้องระบุชื่อนักเรียน
+          </p>
+        </div>
+      )}
 
       <div className="flex gap-2">
         <Submit
